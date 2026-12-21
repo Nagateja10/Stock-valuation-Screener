@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stock Fair Value Calculator</title>
+<meta name="claude:search" content="A dark valuation dashboard for listed Indian stocks. Edit assumptions to get a discounted cash flow value, a P/E based relative value, a blended fair value and the growth the current price implies.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#f4f5f4;--card:#fff;--tile:#eef0ee;--ink:#161a18;--mute:#66706a;--g:#14803c;--r:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0e0e;--card:#1a1a19;--tile:#242423;--ink:#f1f1ef;--mute:#9a9a95;--g:#35c46a;--r:#ff7b72;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e0e0e;--card:#1a1a19;--tile:#242423;--ink:#f1f1ef;--mute:#9a9a95;--g:#35c46a;--r:#ff7b72;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.t{background:var(--tile);border-radius:8px;padding:10px}.t b{display:block;font-size:1.3rem}
+small,label{color:var(--mute);font-size:.82rem}
+input{width:100%;background:var(--tile);color:var(--ink);border:0;border-radius:6px;padding:8px;font:inherit}
+input[type=range]{padding:0}.big{font-size:2.6rem;font-weight:700;margin:0}
+</style></head><body><main>
+<div class="card"><label>Company<input type="text" id="name" value="Sharda Cropchem Ltd"></label><small>Figures in ₹ crore; price and value per share in ₹. Sample data, not live. Check every input against the latest filings.</small></div>
+<div class="card"><label>Upload a Screener.in Excel export<input type="file" id="file" accept=".xlsx"></label><p id="msg" aria-live="polite"></p><div id="fin" style="overflow-x:auto"></div></div>
+<div class="card" aria-live="polite"><small>Fair value per share (blend)</small><p class="big" id="fair"></p><div id="verdict"></div>
+<label><span id="wl"></span><input type="range" id="w" min="0" max="100" value="70"></label>
+<div class="grid" id="tiles"></div><p id="imp"></p></div>
+<div class="card"><h3>Your assumptions</h3><div class="grid" id="in"></div></div>
+<div class="card"><h3>Cash-flow value build-up</h3><div class="grid" id="br"></div></div>
+<p><small>Simplified model for learning, not investment advice. Do not use it for banks or NBFCs.</small></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const F=[["price","Share price",683],["sales","Sales, last 12 months (estimate)",5500],["g","Sales growth %, years 1–5",13],["m0","Operating margin now %",12.9],["m","Margin it settles at %",11.5],["turn","Sales per ₹1 invested",2.16],["tax","Tax rate %",25],["wacc","WACC %",12.8],["tg","Long-term growth %",5],["cash","Cash",299],["inv","Investments",363],["debt","Debt",24],["sh","Shares (crore)",9.03],["eps","EPS",71.1],["pp","Peer P/E",19.4],["ph","Own past P/E",14.7]];
+const $=i=>document.getElementById(i);
+for(const[k,l,d]of F)$("in").insertAdjacentHTML("beforeend",`<label>${l}<input type="number" step="any" id="${k}" value="${d}"></label>`);
+function dcf(v,g){let s=v.sales,pv=0;for(let y=1;y<=10;y++){const gr=y<=5?g:g+(v.tg/100-g)*(y-5)/5,m=v.m0+(v.m-v.m0)*Math.min(y/5,1),n=s*(1+gr),f=n*m*(1-v.tax)-(n-s)/v.turn;pv+=f/(1+v.wacc)**y;s=n}
+const tv=(s*(1+v.tg)*v.m*(1-v.tax)-s*v.tg/v.turn)/(v.wacc-v.tg)/(1+v.wacc)**10;
+const eq=pv+tv+v.cash+v.inv-v.debt;return{pv,tv,eq,ps:eq/v.sh}}
+const rs=x=>"₹"+Math.round(x).toLocaleString("en-IN");
+const tile=(l,x,n="")=>`<div class="t"><small>${l}</small><b>${x}</b><small>${n}</small></div>`;
+function calc(){const v={};for(const[k]of F)v[k]=$(k).value===""?NaN:+$(k).value;
+for(const k of["g","m0","m","tax","wacc","tg"])v[k]/=100;
+const w=$("w").value/100;$("wl").textContent=`Weight: cash flow ${$("w").value}%, relative ${100-$("w").value}%`;
+if(Object.values(v).some(isNaN)||!(v.wacc>v.tg)||!(v.sh>0&&v.turn>0&&v.price>0&&v.eps>0)){$("fair").textContent="–";$("verdict").textContent="Fill every box. WACC must exceed long-term growth; price, shares, EPS and sales per ₹1 must be positive.";for(const i of["tiles","imp","br"])$(i).textContent="";return}
+const d=dcf(v,v.g),rel=v.eps*(v.pp+v.ph)/2,fair=w*d.ps+(1-w)*rel,up=(fair/v.price-1)*100;
+$("fair").textContent=rs(fair);
+$("verdict").innerHTML=`<b style="color:var(--${up>=0?"g":"r"})">${up>15?"Looks undervalued":up<-15?"Looks overvalued":"Near fair value"}: ${up.toFixed(1)}% vs price</b>`;
+$("tiles").innerHTML=tile("Cash-flow value (DCF)",rs(d.ps))+tile("Relative value (P/E)",rs(rel))+tile("Buy-below price",rs(fair*.8),"20% safety cushion");
+let lo=-.2,hi=.6;for(let i=0;i<60;i++){const x=(lo+hi)/2;dcf(v,x).ps>v.price?hi=x:lo=x}
+$("imp").textContent=lo>-.19&&lo<.59?`Today’s price implies sales growth of about ${(lo*100).toFixed(1)}% a year for 5 years (your case: ${(v.g*100).toFixed(1)}%).`:"Implied growth is outside the range tested.";
+$("br").innerHTML=tile("Cash flows, 10 years",rs(d.pv)+" cr")+tile("Value after year 10",rs(d.tv)+" cr")+tile("Value for shareholders",rs(d.eq)+" cr")+tile("Value per share",rs(d.ps))}
+function load(rows){const find=l=>rows.find(r=>String(r[0]).trim().toLowerCase()===l.toLowerCase());
+const n=x=>Number(x)||0,row=l=>(find(l)||[]).slice(1,11);
+const S=row("Sales"),B=row("Borrowings"),price=n((find("Current Price")||[])[1]),mcap=n((find("Market Capitalization")||[])[1]);
+let i=S.length-1;while(i>=0&&!n(S[i]))i--;
+if(i<1||!price||!mcap||!B.length)throw Error("layout");
+const at=(l,j)=>n(row(l)[j]);
+const ebit=j=>n(S[j])-["Raw Material Cost","Power and Fuel","Other Mfr. Exp","Employee Cost","Selling and admin","Other Expenses","Depreciation"].reduce((a,l)=>a+at(l,j),0)+at("Change in Inventory",j);
+const margin=j=>ebit(j)/n(S[j])*100,sh=mcap/price,np=at("Net profit",i),pbt=at("Profit before tax",i);
+const last=[...Array(i+1).keys()].slice(-5).filter(j=>n(S[j])),ms=last.map(margin).sort((a,b)=>a-b);
+const k=last[0],cagr=i>k?((S[i]/S[k])**(1/(i-k))-1)*100:0;
+const cap=at("Equity Share Capital",i)+at("Reserves",i)+at("Borrowings",i)-at("Cash & Bank",i)-at("Investments",i);
+const vals={price,sales:n(S[i]),g:Math.max(0,Math.min(25,cagr)),m0:margin(i),m:ms[Math.floor(ms.length/2)],turn:cap>0?n(S[i])/cap:"",tax:pbt>0?at("Tax",i)/pbt*100:25,cash:at("Cash & Bank",i),inv:at("Investments",i),debt:at("Borrowings",i),sh,eps:np/sh,pp:"",ph:""};
+for(const key in vals)$(key).value=vals[key]===""?"":+vals[key].toFixed(2);
+$("name").value=(find("Company Name")||[])[1]||"";
+const dates=row("Report Date"),yr=d=>typeof d==="number"?new Date((d-25569)*864e5).getUTCFullYear():String(d).slice(-4);
+const line=(t,f)=>"<tr><th align=left>"+t+"</th>"+last.map(j=>"<td align=right>"+f(j)+"</td>").join("")+"</tr>";
+const num=x=>Math.round(x).toLocaleString("en-IN");
+$("fin").innerHTML="<table style='width:100%;min-width:480px'>"+line("Year",j=>yr(dates[j]))+line("Sales",j=>num(n(S[j])))+line("Operating margin %",j=>margin(j).toFixed(1))+line("Net profit",j=>num(at("Net profit",j)))+line("Borrowings",j=>num(at("Borrowings",j)))+line("Operating cash flow",j=>num(at("Cash from Operating Activity",j)))+"</table>";
+calc()}
+$("file").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;
+try{const wb=XLSX.read(await f.arrayBuffer()),ws=wb.Sheets["Data Sheet"];load(XLSX.utils.sheet_to_json(ws,{header:1,defval:""}));
+$("msg").textContent="Loaded. Enter peer P/E and own past P/E, and check WACC and growth. Sales and EPS are for the last full year, not the last 12 months."}
+catch(err){$("msg").textContent="Could not read this file. Use the Excel export from a Screener.in company page. Nothing was changed."}});
+document.addEventListener("input",e=>{if(e.target.id!=="file")calc()});calc();
+</script></body></html>
