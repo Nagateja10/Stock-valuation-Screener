@@ -1,73 +1,144 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stock Fair Value Calculator</title>
-<meta name="claude:search" content="A dark valuation dashboard for listed Indian stocks. Edit assumptions to get a discounted cash flow value, a P/E based relative value, a blended fair value and the growth the current price implies.">
+<title>Stock Analyser</title>
+<meta name="claude:search" content="A dark stock analysis dashboard for Indian listed shares with trading, short-term and long-term views. Upload financials or price history to see ratings, charts, trade checks and valuation.">
 <style>
-:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#f4f5f4;--card:#fff;--tile:#eef0ee;--ink:#161a18;--mute:#66706a;--g:#14803c;--r:#b3261e;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0e0e;--card:#1a1a19;--tile:#242423;--ink:#f1f1ef;--mute:#9a9a95;--g:#35c46a;--r:#ff7b72;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0e0e0e;--card:#1a1a19;--tile:#242423;--ink:#f1f1ef;--mute:#9a9a95;--g:#35c46a;--r:#ff7b72;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#0e0f0f;--card:#1a1c1b;--tile:#252826;--ink:#eef1ee;--mute:#9aa39d;color-scheme:dark}
 *{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{max-width:900px;margin:auto;padding:16px}
-.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px}
-.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.t{background:var(--tile);border-radius:8px;padding:10px}.t b{display:block;font-size:1.3rem}
-small,label{color:var(--mute);font-size:.82rem}
-input{width:100%;background:var(--tile);color:var(--ink);border:0;border-radius:6px;padding:8px;font:inherit}
-input[type=range]{padding:0}.big{font-size:2.6rem;font-weight:700;margin:0}
+main{max-width:860px;margin:auto;padding:14px}a{color:#7cc4ff}small{color:var(--mute)}
+.card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.t{background:var(--tile);border-radius:8px;padding:10px}
+input,select,textarea,button{width:100%;background:var(--tile);color:var(--ink);border:1px solid #3a3f3c;border-radius:6px;padding:8px;font:inherit}
+button[aria-pressed=true]{background:#14603f}summary{cursor:pointer}svg{width:100%;height:auto}
+.dial{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;margin:auto}
+.dial b{background:var(--card);width:82px;height:82px;border-radius:50%;display:grid;place-items:center;font-size:1.6rem}
+[hidden]{display:none!important}h2,h3{margin:4px 0 10px}.t b{display:block;font-size:1.25rem}.card{border:1px solid #2c302e}
+table{width:100%;border-collapse:collapse;text-align:center}td,th{padding:6px}
 </style></head><body><main>
-<div class="card"><label>Company<input type="text" id="name" value="Sharda Cropchem Ltd"></label><small>Figures in ₹ crore; price and value per share in ₹. Sample data, not live. Check every input against the latest filings.</small></div>
-<div class="card"><label>Upload a Screener.in Excel export<input type="file" id="file" accept=".xlsx"></label><p id="msg" aria-live="polite"></p><div id="fin" style="overflow-x:auto"></div></div>
-<div class="card" aria-live="polite"><small>Fair value per share (blend)</small><p class="big" id="fair"></p><div id="verdict"></div>
-<label><span id="wl"></span><input type="range" id="w" min="0" max="100" value="70"></label>
-<div class="grid" id="tiles"></div><p id="imp"></p></div>
-<div class="card"><h3>Your assumptions</h3><div class="grid" id="in"></div></div>
-<div class="card"><h3>Cash-flow value build-up</h3><div class="grid" id="br"></div></div>
-<p><small>Simplified model for learning, not investment advice. Do not use it for banks or NBFCs.</small></p>
+<div class="card"><h2 style="margin:0">Stock Analyser</h2><small>For learning only, not investment advice. Ratings and trade rules are untested guides. Not for banks or NBFCs.</small></div>
+<div class="card grid" id="tabs"><button data-v="t">Trading (30 days)</button><button data-v="s">Short term (6–12 months)</button><button data-v="l">Long term (3+ years)</button></div>
+<div class="card" id="fund"><label>Screener.in Excel export<input type="file" id="xl" accept=".xlsx"></label>
+<div class="grid"><label>Peer P/E (optional)<input type="number" id="pp"></label><label>Own past P/E (optional)<input type="number" id="ph"></label><label class="lv">WACC %<input type="number" id="wacc" value="12"><small>Return investors expect. 11: large, stable. 13–14: small, cyclical or indebted.</small></label><label class="lv">Growth %, years 1–5<input type="number" id="g" value="10"><small>Yearly sales growth. Filled from past growth; lower it if it can’t repeat.</small></label><label class="lv">Long-term growth %<input type="number" id="tg" value="5"><small>After year 10. Use 4–6, below WACC.</small></label><label>Promoter holding and pledge (optional)<select id="hold"><option value="">Not checked</option><option value="1">Holding steady, pledge not rising</option><option value="0.5">One has worsened</option><option value="0">Both worsened</option></select></label></div></div>
+<div class="card" id="trade"><label>NSE price history CSV (2 years is best). Needed for trading; optional for short and long term<input type="file" id="csv" accept=".csv"></label>
+<div class="grid" id="ti"><label><input type="checkbox" id="more" style="width:auto"> Show EMA 8 and 144</label><label>Capital ₹<input type="number" id="cap" value="100000"></label><label>Risk per trade %<input type="number" id="risk" value="1"></label><label>Entry (optional)<input type="number" id="en"></label><label>Stop-loss (optional)<input type="number" id="sl"></label><label>Target (optional)<input type="number" id="tp"></label><label>Next results date (optional)<input type="date" id="rd"></label></div></div>
+<p id="msg" aria-live="polite"></p><div id="out"></div>
+<div class="card"><details><summary>Company overview and your notes (optional)</summary><textarea rows="5" placeholder="Business, products, customers, triggers, management, risks"></textarea></details></div>
+<div class="card"><details><summary>How this works</summary><div class="grid"><div class="t">1️⃣ <b>Upload</b>Screener Excel, then price CSV</div><div class="t">2️⃣ <b>Check</b>Five tests scored 1, 0.5 or 0</div><div class="t">3️⃣ <b>Value</b>P/E, DCF and a 70:30 mix</div><div class="t">4️⃣ <b>Time</b>Trend and price levels</div></div></details></div>
+<div class="card"><b>Where to find the inputs</b><br><a href="https://www.screener.in/" target="_blank">Screener: financials, peers, P/E, holdings</a><br><a href="https://www.nseindia.com/report-detail/eq_security" target="_blank">NSE: price history</a><br><a href="https://www.nseindia.com/companies-listing/corporate-filings-announcements" target="_blank">NSE: results dates</a><br><a href="https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern" target="_blank">NSE: shareholding and pledge</a></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const F=[["price","Share price",683],["sales","Sales, last 12 months (estimate)",5500],["g","Sales growth %, years 1–5",13],["m0","Operating margin now %",12.9],["m","Margin it settles at %",11.5],["turn","Sales per ₹1 invested",2.16],["tax","Tax rate %",25],["wacc","WACC %",12.8],["tg","Long-term growth %",5],["cash","Cash",299],["inv","Investments",363],["debt","Debt",24],["sh","Shares (crore)",9.03],["eps","EPS",71.1],["pp","Peer P/E",19.4],["ph","Own past P/E",14.7]];
-const $=i=>document.getElementById(i);
-for(const[k,l,d]of F)$("in").insertAdjacentHTML("beforeend",`<label>${l}<input type="number" step="any" id="${k}" value="${d}"></label>`);
-function dcf(v,g){let s=v.sales,pv=0;for(let y=1;y<=10;y++){const gr=y<=5?g:g+(v.tg/100-g)*(y-5)/5,m=v.m0+(v.m-v.m0)*Math.min(y/5,1),n=s*(1+gr),f=n*m*(1-v.tax)-(n-s)/v.turn;pv+=f/(1+v.wacc)**y;s=n}
-const tv=(s*(1+v.tg)*v.m*(1-v.tax)-s*v.tg/v.turn)/(v.wacc-v.tg)/(1+v.wacc)**10;
-const eq=pv+tv+v.cash+v.inv-v.debt;return{pv,tv,eq,ps:eq/v.sh}}
-const rs=x=>"₹"+Math.round(x).toLocaleString("en-IN");
-const tile=(l,x,n="")=>`<div class="t"><small>${l}</small><b>${x}</b><small>${n}</small></div>`;
-function calc(){const v={};for(const[k]of F)v[k]=$(k).value===""?NaN:+$(k).value;
-for(const k of["g","m0","m","tax","wacc","tg"])v[k]/=100;
-const w=$("w").value/100;$("wl").textContent=`Weight: cash flow ${$("w").value}%, relative ${100-$("w").value}%`;
-if(Object.values(v).some(isNaN)||!(v.wacc>v.tg)||!(v.sh>0&&v.turn>0&&v.price>0&&v.eps>0)){$("fair").textContent="–";$("verdict").textContent="Fill every box. WACC must exceed long-term growth; price, shares, EPS and sales per ₹1 must be positive.";for(const i of["tiles","imp","br"])$(i).textContent="";return}
-const d=dcf(v,v.g),rel=v.eps*(v.pp+v.ph)/2,fair=w*d.ps+(1-w)*rel,up=(fair/v.price-1)*100;
-$("fair").textContent=rs(fair);
-$("verdict").innerHTML=`<b style="color:var(--${up>=0?"g":"r"})">${up>15?"Looks undervalued":up<-15?"Looks overvalued":"Near fair value"}: ${up.toFixed(1)}% vs price</b>`;
-$("tiles").innerHTML=tile("Cash-flow value (DCF)",rs(d.ps))+tile("Relative value (P/E)",rs(rel))+tile("Buy-below price",rs(fair*.8),"20% safety cushion");
-let lo=-.2,hi=.6;for(let i=0;i<60;i++){const x=(lo+hi)/2;dcf(v,x).ps>v.price?hi=x:lo=x}
-$("imp").textContent=lo>-.19&&lo<.59?`Today’s price implies sales growth of about ${(lo*100).toFixed(1)}% a year for 5 years (your case: ${(v.g*100).toFixed(1)}%).`:"Implied growth is outside the range tested.";
-$("br").innerHTML=tile("Cash flows, 10 years",rs(d.pv)+" cr")+tile("Value after year 10",rs(d.tv)+" cr")+tile("Value for shareholders",rs(d.eq)+" cr")+tile("Value per share",rs(d.ps))}
-function load(rows){const find=l=>rows.find(r=>String(r[0]).trim().toLowerCase()===l.toLowerCase());
-const n=x=>Number(x)||0,row=l=>(find(l)||[]).slice(1,11);
-const S=row("Sales"),B=row("Borrowings"),price=n((find("Current Price")||[])[1]),mcap=n((find("Market Capitalization")||[])[1]);
-let i=S.length-1;while(i>=0&&!n(S[i]))i--;
-if(i<1||!price||!mcap||!B.length)throw Error("layout");
-const at=(l,j)=>n(row(l)[j]);
-const ebit=j=>n(S[j])-["Raw Material Cost","Power and Fuel","Other Mfr. Exp","Employee Cost","Selling and admin","Other Expenses","Depreciation"].reduce((a,l)=>a+at(l,j),0)+at("Change in Inventory",j);
-const margin=j=>ebit(j)/n(S[j])*100,sh=mcap/price,np=at("Net profit",i),pbt=at("Profit before tax",i);
-const last=[...Array(i+1).keys()].slice(-5).filter(j=>n(S[j])),ms=last.map(margin).sort((a,b)=>a-b);
-const k=last[0],cagr=i>k?((S[i]/S[k])**(1/(i-k))-1)*100:0;
-const cap=at("Equity Share Capital",i)+at("Reserves",i)+at("Borrowings",i)-at("Cash & Bank",i)-at("Investments",i);
-const vals={price,sales:n(S[i]),g:Math.max(0,Math.min(25,cagr)),m0:margin(i),m:ms[Math.floor(ms.length/2)],turn:cap>0?n(S[i])/cap:"",tax:pbt>0?at("Tax",i)/pbt*100:25,cash:at("Cash & Bank",i),inv:at("Investments",i),debt:at("Borrowings",i),sh,eps:np/sh,pp:"",ph:""};
-for(const key in vals)$(key).value=vals[key]===""?"":+vals[key].toFixed(2);
-$("name").value=(find("Company Name")||[])[1]||"";
-const dates=row("Report Date"),yr=d=>typeof d==="number"?new Date((d-25569)*864e5).getUTCFullYear():String(d).slice(-4);
-const line=(t,f)=>"<tr><th align=left>"+t+"</th>"+last.map(j=>"<td align=right>"+f(j)+"</td>").join("")+"</tr>";
-const num=x=>Math.round(x).toLocaleString("en-IN");
-$("fin").innerHTML="<table style='width:100%;min-width:480px'>"+line("Year",j=>yr(dates[j]))+line("Sales",j=>num(n(S[j])))+line("Operating margin %",j=>margin(j).toFixed(1))+line("Net profit",j=>num(at("Net profit",j)))+line("Borrowings",j=>num(at("Borrowings",j)))+line("Operating cash flow",j=>num(at("Cash from Operating Activity",j)))+"</table>";
-calc()}
-$("file").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;
-try{const wb=XLSX.read(await f.arrayBuffer()),ws=wb.Sheets["Data Sheet"];load(XLSX.utils.sheet_to_json(ws,{header:1,defval:""}));
-$("msg").textContent="Loaded. Enter peer P/E and own past P/E, and check WACC and growth. Sales and EPS are for the last full year, not the last 12 months."}
-catch(err){$("msg").textContent="Could not read this file. Use the Excel export from a Screener.in company page. Nothing was changed."}});
-document.addEventListener("input",e=>{if(e.target.id!=="file")calc()});calc();
+const $=i=>document.getElementById(i),val=i=>$(i).value===""?NaN:+$(i).value;
+let view="l",D=null,P=null;
+const num=x=>isFinite(x)?x.toLocaleString("en-IN",{maximumFractionDigits:1}):"–";
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
+const card=(h,b)=>`<div class="card"><h3>${h}</h3>${b}</div>`;
+const tip=(n,x,t)=>`<div class="t" title="${t}"><details><summary>${n} ⓘ</summary><small>${t}</small></details><b>${x}</b></div>`;
+function chart(title,series,bar,lab=[]){const all=series.flatMap(s=>s[1]).filter(isFinite);if(!all.length)return"";
+let lo=Math.min(...all),hi=Math.max(...all);if(bar)lo=Math.min(0,lo);if(hi===lo)hi++;
+const n=series[0][1].length,y=v=>150-(v-lo)/(hi-lo)*140,x=i=>n>1?25+i*550/(n-1):300,w=400/n;
+return card(title,`<svg viewBox="0 -14 600 190" fill="#9aa39d" font-size="11">${lab.map((t,i)=>`<text x="${bar?i*600/n+300/n:x(i)}" y="170" text-anchor="middle">${t}</text>`).join("")}${bar?series[0][1].map((v,i)=>`<text x="${i*600/n+300/n}" y="${y(Math.max(v,0))-3}" text-anchor="middle">${num(Math.round(v*10)/10)}</text>`).join(""):""}${series.map(([name,a,c])=>bar?a.map((v,i)=>isFinite(v)?`<rect x="${i*600/n+50/n}" y="${Math.min(y(v),y(0))}" width="${w}" height="${Math.abs(y(v)-y(0))}" fill="${c}"><title>${num(v)}</title></rect>`:"").join(""):`<polyline fill="none" stroke="${c}" stroke-width="2" points="${a.map((v,i)=>isFinite(v)?x(i)+","+y(v):"").join(" ")}"/>`).join("")}</svg><small>${series.map(s=>`<span style="color:${s[2]}">■</span> ${s[0]}`).join(" &nbsp;")} · range ${num(lo)} to ${num(hi)}</small>`)}
+function rsiOf(c){let u=0,d=0;return c.map((v,j)=>{if(!j)return NaN;const m=v-c[j-1],k=Math.min(j,14);u+=(Math.max(m,0)-u)/k;d+=(Math.max(-m,0)-d)/k;return 100-100/(1+u/d)})}
+function candles(title,r,lines,lv){const n=r.length,all=r.flatMap(p=>[p.h,p.l]).concat(lv.map(l=>l[1])),lo=Math.min(...all),hi=Math.max(...all),y=v=>190-(v-lo)/(hi-lo)*180,x=i=>5+i*530/n,w=Math.max(1,400/n),mv=Math.max(...r.map(p=>p.v)),rs=rsiOf(P.map(p=>p.c));
+const R=rsiOf(r.map(p=>p.c)),path=(a,f)=>a.map((v,i)=>isFinite(v)?x(i)+','+f(v):'').join(' '),day=t=>new Date(t).toLocaleDateString('en-IN',{month:'short',year:'2-digit'});
+let s='';if(lv.length){const[e,sl,tp]=lv.map(l=>y(l[1]));s+=`<rect x="0" width="540" y="${tp}" height="${Math.max(0,e-tp)}" fill="#35c46a" opacity=".12"/><rect x="0" width="540" y="${e}" height="${Math.max(0,sl-e)}" fill="#d93a30" opacity=".18"/>`}
+r.forEach((p,i)=>{const c=p.c>=p.o?'#35c46a':'#e5534b';s+=`<g fill="${c}" stroke="${c}"><title>${new Date(p.d).toLocaleDateString('en-IN')} O ${p.o} H ${p.h} L ${p.l} C ${p.c} Vol ${num(p.v)} RSI ${num(R[i])}</title><line x1="${x(i)+w/2}" x2="${x(i)+w/2}" y1="${y(p.h)}" y2="${y(p.l)}"/><rect x="${x(i)}" width="${w}" y="${y(Math.max(p.o,p.c))}" height="${Math.max(1,Math.abs(y(p.o)-y(p.c)))}"/><rect x="${x(i)}" width="${w}" y="${250-p.v/mv*45}" height="${p.v/mv*45}" opacity=".6"/></g>`});
+lines.forEach(l=>s+=`<polyline fill="none" stroke="${l[2]}" stroke-width="1.5" points="${path(l[1],y)}"/>`);
+const tags=[[0,hi],[0,(hi+lo)/2],[0,lo]].map(a=>`<text x="545" y="${y(a[1])+4}" fill="#9aa39d">${num(Math.round(a[1]))}</text>`).join('')+lv.map(l=>`<line x1="0" x2="540" y1="${y(l[1])}" y2="${y(l[1])}" stroke="${l[2]}" stroke-dasharray="5"/><text x="8" y="${y(l[1])-3}" fill="#fff">${l[0]} ₹${num(l[1])}</text>`).join('');
+const dates=[0,Math.floor(n/2),n-1].map(i=>`<text x="${x(i)}" y="335" fill="#9aa39d" text-anchor="${i?i<n-1?'middle':'end':'start'}">${day(r[i].d)}</text>`).join('');
+return card(title,`<svg viewBox="0 0 600 340" font-size="11">${s}${tags}${dates}<text y="265" fill="#9aa39d">RSI (0–100)</text><polyline fill="none" stroke="#c08cff" points="${path(R,v=>320-v/2)}"/></svg><small>${lines.map(l=>`<span style="color:${l[2]}">■</span> ${l[0]}`).join(' ')} · tap or hover a candle for details</small>`)}
+function timing(long){if(!P)return card('Entry timing and technicals','<small>Optional: upload the price CSV above.</small>');
+const W=[];let key;for(const p of P){const k=Math.floor((p.d/864e5+3)/7);if(k!==key){W.push({...p});key=k}else{const a=W[W.length-1];a.h=Math.max(a.h,p.h);a.l=Math.min(a.l,p.l);a.c=p.c;a.v+=p.v;a.d=p.d}}
+if(W.length<60)return card('Entry timing','Upload at least 60 weeks of prices.');
+const c=W.map(p=>p.c),i=c.length-1,a=ema(c,21),b=ema(c,55),up=c[i]>b[i]&&a[i]>b[i],down=c[i]<b[i]&&a[i]<b[i],yr=W.slice(-52),pr=W.slice(-21,-1);
+const msg=down?`Wait for a weekly close above ₹${num(b[i])}.`:!up?`Buy only in small parts, or wait for a close above ₹${num(Math.max(...pr.map(p=>p.h)))}.`:c[i]>a[i]*1.1?`Price has run ahead. Wait for a pullback near ₹${num(a[i])}.`:`Trend supports buying in parts, near ₹${num(a[i])}.`;
+return card(`${down?'🔴 Downtrend':up?'🟢 Uptrend':'🟡 Sideways'}`,`<p>${msg}</p><div class="grid">${tip('Support','₹'+num(Math.min(...pr.map(p=>p.l))),'Lowest price of the previous 20 weeks.')}${tip('Resistance','₹'+num(Math.max(...pr.map(p=>p.h))),'Highest price of the previous 20 weeks.')}${tip('52-week range','₹'+num(Math.min(...yr.map(p=>p.l)))+' – '+num(Math.max(...yr.map(p=>p.h))),'Where the price sits over the past year.')}</div><small>Timing only; it does not change the rating. Check the valuation too.</small>`)+candles('Weekly price',W.slice(long?-156:-78),[['EMA 21',a.slice(long?-156:-78),'#e6c229'],['EMA 55',b.slice(long?-156:-78),'#4c9be8']],[])}
+function summary(checks,wrong){const done=checks.filter(c=>c[1]!==null),sc=done.reduce((a,c)=>a+c[1],0)/done.length*5;
+const col=sc>4?"#0b6b2f":sc>=3.5?"#2fbf5f":sc>=2?"#e6c229":"#d93a30";
+const list=f=>checks.filter(f).map(c=>"<li>"+c[0]+"</li>").join("")||"<li>None</li>";
+return card("Rating",`<div class="dial" style="background:conic-gradient(${col} ${sc*72}deg,#333 0)"><b>${sc.toFixed(1)}</b></div><p style="text-align:center"><small>out of 5, based on ${done.length} of 5 checks</small></p><div class="grid"><div class="t">✅ Strengths<ul>${list(c=>c[1]===1)}</ul></div><div class="t">⚠️ Partly met<ul>${list(c=>c[1]===.5)}</ul></div><div class="t">🚩 Red flags<ul>${list(c=>c[1]===0)}</ul></div></div><p><small>What would prove me wrong: ${wrong}</small></p>`)}
+const pts=(a,b)=>a&&b?1:a||b?.5:0;
+function load(rows){const at=(l,from=0)=>rows.findIndex((r,i)=>i>=from&&String(r[0]).trim().toLowerCase()===l.toLowerCase());
+const q=at("Quarters");const row=(l,from)=>{const i=at(l,from);return i<0?Array(10).fill(0):Array.from({length:10},(_,j)=>+rows[i][j+1]||0)};
+const one=l=>(rows[at(l)]||[])[1];
+const price=+one("Current Price"),mcap=+one("Market Capitalization"),S=row("Sales");
+let n=10;while(n&&!S[n-1])n--;
+if(q<0||!price||!mcap||n<4)throw 0;
+const A=l=>row(l).slice(0,n),sales=S.slice(0,n),sh=mcap/price;
+const cost=["Raw Material Cost","Power and Fuel","Other Mfr. Exp","Employee Cost","Selling and admin","Other Expenses"].map(A),inv=A("Change in Inventory"),dep=A("Depreciation");
+const op=sales.map((s,i)=>s-cost.reduce((a,c)=>a+c[i],0)+inv[i]),ebit=op.map((o,i)=>o-dep[i]);
+const np=A("Net profit"),eqr=A("Equity Share Capital").map((e,i)=>e+A("Reserves")[i]),debt=A("Borrowings");
+let Q=row("Sales",q),m=10;while(m&&!Q[m-1])m--;const qr=l=>row(l,q).slice(0,m);
+const yrs=d=>typeof d==='number'?new Date((d-25569)*864e5).toLocaleDateString('en-IN',{month:'short',year:'2-digit'}):String(d).slice(0,7);
+D={yr:row('Report Date').slice(0,n).map(yrs),qd:row('Report Date',q).slice(0,m).map(yrs),qi:qr('Other Income'),qb:qr('Profit before tax'),int:A('Interest'),rec:A('Receivables'),stk:A('Inventory'),div:A('Dividend Amount'),name:one("Company Name")||"",price,sh,n,sales,np,debt,cfo:A("Cash from Operating Activity"),
+opm:op.map((o,i)=>o/sales[i]*100),em:ebit.map((e,i)=>e/sales[i]*100),
+roce:ebit.map((e,i)=>e/(eqr[i]+debt[i])*100),roe:np.map((p,i)=>p/eqr[i]*100),eps:np.map(p=>p/sh),eq:eqr,
+cash:A("Cash & Bank")[n-1],inv:A("Investments")[n-1],qs:Q.slice(0,m),qp:qr("Net profit"),qo:qr("Operating Profit")}}
+function dcf(w,g){const i=D.n-1,tg=val("tg")/100,em=D.em.slice(-5).sort((a,b)=>a-b),mt=em[Math.floor(em.length/2)]/100,m0=D.em[i]/100,turn=D.sales[i]/(D.eq[i]+D.debt[i]-D.cash-D.inv);
+if(!(turn>0&&w>tg))return NaN;let s=D.sales[i],pv=0;
+for(let y=1;y<=10;y++){const gr=y<=5?g:g+(tg-g)*(y-5)/5,ns=s*(1+gr);pv+=(ns*(m0+(mt-m0)*Math.min(y/5,1))*.75-(ns-s)/turn)/(1+w)**y;s=ns}
+pv+=(s*(1+tg)*mt*.75-s*tg/turn)/(w-tg)/(1+w)**10;return(pv+D.cash+D.inv-D.debt[i])/D.sh}
+function fund(){if(!D)return"";const i=D.n-1,pe=D.eps[i]>0?D.price/D.eps[i]:NaN,pp=val("pp"),ph=val("ph");
+const k=Math.max(0,i-5),c5=((D.sales[i]/D.sales[k])**(1/(i-k))-1)*100;
+let h=`<div class="card"><h2>${esc(D.name)}</h2>Price ₹${num(D.price)} · P/E ${num(pe)}</div>`;
+if(view==="l"){const prev=D.opm.slice(Math.max(0,i-5),i),av=prev.reduce((a,b)=>a+b,0)/prev.length;
+const cfo=D.cfo.slice(-3).reduce((a,b)=>a+b,0),pf=D.np.slice(-3).reduce((a,b)=>a+b,0);
+h+=summary([["Sales growth of 10%+ a year",c5>=10?1:c5>=5?.5:0],["Margin stable or rising",D.opm[i]>=av?1:D.opm[i]>=av-1?.5:0],["EPS up over 3 and 5 years",pts(D.eps[i]>D.eps[Math.max(0,i-3)],D.eps[i]>D.eps[k])],["ROCE and ROE of 15%+",pts(D.roce[i]>=15,D.roe[i]>=15)],["Low debt and strong cash flow",pts(D.debt[i]/D.eq[i]<.5,pf>0&&cfo>=.8*pf)]],"sales growth stalls, margins fall for two years or debt rises sharply.");
+const tag=(v,good,ok,low)=>!isFinite(v)?'':(low?v<=good:v>=good)?' 🟢':(low?v<=ok:v>=ok)?' 🟡':' 🔴';
+const m=(name,v,unit,good,ok,why,low)=>tip(name,num(v)+unit+tag(v,good,ok,low),why+` 🟢 ${low?'up to':'from'} ${good}${unit}.`);
+const pg=D.np[k]>0&&D.np[i]>0?((D.np[i]/D.np[k])**(1/(i-k))-1)*100:NaN;
+h+=card('More analysis',`<div class="grid">${m('Profit growth (CAGR)',pg,'%',12,7,'Yearly compound profit growth.')}${m('Net margin',D.np[i]/D.sales[i]*100,'%',10,5,'Profit kept from each rupee of sales.')}${m('Debt to equity',D.debt[i]/D.eq[i],'x',.5,1,'Borrowing against own funds.',true)}${m('Interest cover',(D.em[i]*D.sales[i]/100)/D.int[i],'x',5,2,'Operating profit ÷ interest.')}${m('Cash flow ÷ profit',D.cfo.slice(-3).reduce((a,b)=>a+b,0)/D.np.slice(-3).reduce((a,b)=>a+b,0),'x',.8,.5,'Three years. Is profit turning into cash?')}${m('Debtor days',D.rec[i]/D.sales[i]*365,' days',60,90,'Time to collect from customers.',true)}${m('Inventory days (on sales)',D.stk[i]/D.sales[i]*365,' days',60,120,'Time stock sits. Compare with peers.',true)}${tip('Dividend payout',num(D.div[i]/D.np[i]*100)+'%','Share of profit paid to shareholders. Higher is not always better.')}</div>`);
+h+=card("Key metrics",`<div class="grid">${tip("Sales growth",num(c5)+"%","Yearly compound growth over up to 5 years. Shows whether demand is rising.")}${tip("Operating margin",num(D.opm[i])+"%","Operating profit ÷ sales. Shows what is left after running costs.")}${tip("Margin change",num(D.opm[i]-D.opm[i-1])+" pts","Change from last year. Ask why it moved.")}${tip("EPS","₹"+num(D.eps[i]),"Net profit ÷ current shares. Profit earned for each share.")}${tip("ROCE",num(D.roce[i])+"%","Profit after depreciation ÷ (equity + debt). How well capital is used.")}${tip("ROE",num(D.roe[i])+"%","Net profit ÷ equity. Return on shareholders’ money.")}</div>`);
+const f=x=>x.slice(-5);h+=chart("Sales and net profit, 5 years",[["Sales",f(D.sales),"#4c9be8"]],true,f(D.yr))+chart("Net profit",[["Profit",f(D.np),"#35c46a"]],true,f(D.yr))+chart("Returns and margin %",[["Margin",f(D.opm),"#4c9be8"],["ROCE",f(D.roce),"#35c46a"],["ROE",f(D.roe),"#e6c229"]],false,f(D.yr))+chart("EPS",[["EPS ₹",f(D.eps),"#c08cff"]],true,f(D.yr));
+const w=val("wacc")/100,g=val("g")/100,d=dcf(w,g),rel=[pp,ph].filter(x=>x>0),rv=rel.length?D.eps[i]*rel.reduce((a,b)=>a+b,0)/rel.length:NaN,fair=rv>0?.7*d+.3*rv:d;
+const gap=v=>v>0?num((v/D.price-1)*100)+'% vs price':'–';
+const peTile=(name,x)=>tip(name,x>0&&D.eps[i]>0?'₹'+num(D.eps[i]*x):'–',x>0?`EPS × ${num(x)}. ${gap(D.eps[i]*x)}.`:'Enter this P/E above. Needs positive EPS.');
+h+=card('Approach 1: P/E comparison',`<div class="grid">${peTile('Value on peer P/E',pp)}${peTile('Value on own past P/E',ph)}</div>`);
+h+=card('Approach 2: DCF (cash flow)',`<div class="grid">${tip('DCF value','₹'+num(d),'Today’s value of expected future cash flows.')}${tip('Versus price',gap(d),'Positive means the DCF value is above the price.')}</div><p>Cash-flow value by WACC (down) and growth (across)</p><table><tr><th></th>${[-.02,0,.02].map(a=>"<th>"+num((g+a)*100)+"%</th>").join("")}</tr>${[-.01,0,.01].map(b=>"<tr><th>"+num((w+b)*100)+"%</th>"+[-.02,0,.02].map(a=>{const v=dcf(w+b,g+a);return`<td style="background:${v>=D.price?"#14603f":"#6b2a26"}">${num(Math.round(v))}</td>`}).join("")+"</tr>").join("")}</table><small>Green is at or above today’s price. Low, base and high cases are in this grid.</small>`);
+h+=card('Approach 3: Combined (70% DCF, 30% P/E)',`<div class="grid">${tip('Combined value',rv>0&&isFinite(fair)?'₹'+num(fair):'–',rv>0?'P/E value uses the average of the P/E figures entered.':'Enter at least one P/E above.')}${tip('Versus price',rv>0?gap(fair):'–','Positive means the combined value is above the price.')}</div>`);
+h+=timing(true)}
+else{const m=D.qs.length-1,y=m-4,om=j=>D.qo[j]/D.qs[j]*100,g=(D.qs[m]/D.qs[y]-1)*100,dm=om(m)-om(y),have=[pp,ph].filter(x=>x>0),cheap=have.filter(x=>pe<=x).length;
+h+=summary([["Quarterly sales up 10%+ year on year",g>=10?1:g>0?.5:0],["Operating margin held or improved",dm>=0?1:dm>=-1?.5:0],["Net and operating profit up",pts(D.qp[m]>D.qp[y],D.qo[m]>D.qo[y])],["P/E at or below benchmarks",have.length&&pe>0?cheap/have.length:null],["Promoter holding and pledge",$("hold").value===""?null:val("hold")]],"the next quarter shows slower sales, weaker margin or higher pledge.");
+const ttm=D.qp.slice(-4).reduce((a,b)=>a+b,0)/D.sh;
+h+=card('Short-term metrics',`<div class="grid">${tip('Sales, year on year',num(g)+'%','Latest quarter against the same quarter last year.')}${tip('Sales, quarter on quarter',num((D.qs[m]/D.qs[m-1]-1)*100)+'%','Against the previous quarter; can be seasonal.')}${tip('Operating margin',num(om(m))+'% ('+num(dm)+' pts)','Change is against last year.')}${tip('Profit, year on year',D.qp[y]>0?num((D.qp[m]/D.qp[y]-1)*100)+'%':'–','Are earnings rising?')}${tip('EPS, last 4 quarters','₹'+num(ttm),'Recent earnings per share.')}${tip('P/E on last 4 quarters',ttm>0?num(D.price/ttm):'–','What you pay for recent earnings.')}${tip('Other income share',num(D.qi[m]/D.qb[m]*100)+'%','Of pre-tax profit. A high share means profit is less from the core business.')}</div>`);
+h+=chart("Quarterly sales",[["Sales",D.qs.slice(-8),"#4c9be8"]],true,D.qd.slice(-8))+chart("Quarterly net profit",[["Profit",D.qp.slice(-8),"#35c46a"]],true,D.qd.slice(-8))+chart("Quarterly operating margin %",[["Margin",D.qs.map((_,j)=>om(j)).slice(-8),"#e6c229"]],false,D.qd.slice(-8))+timing(false)}
+return h}
+function prices(text){const wb=XLSX.read(text,{type:"string",raw:true}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{raw:true});
+const keys=Object.keys(rows[0]),key=re=>keys.find(k=>re.test(k.toLowerCase().replace(/[^a-z]/g,"")));
+const K=[/^(date|timestamp)/,/^open/,/^high/,/^low/,/^close(price)?$/,/volume|tradedquantity|tradedqty|trdqnty|trdqty/].map(key),ser=key(/^series/);
+if(K.some(k=>!k))throw 0;const n=v=>+String(v).replace(/,/g,"");
+const r=rows.filter(x=>!ser||String(x[ser]).trim()==="EQ").map(x=>({o:n(x[K[1]]),d:Date.parse(String(x[K[0]]).trim()),h:n(x[K[2]]),l:n(x[K[3]]),c:n(x[K[4]]),v:n(x[K[5]])})).filter(x=>x.c>0).sort((a,b)=>a.d-b.d);
+if(r.length<150||r.some(x=>isNaN(x.d)))throw 0;P=r}
+const ema=(a,n)=>a.reduce((o,v,i)=>(o.push(i?v*2/(n+1)+o[i-1]*(1-2/(n+1)):v),o),[]);
+function trade(){if(!P)return"";const c=P.map(x=>x.c),i=c.length-1,[e8,e21,e55,e144]=[8,21,55,144].map(n=>ema(c,n));
+let u=0,dn=0;const rsi=c.map((v,j)=>{if(!j)return NaN;const d=v-c[j-1],k=Math.min(j,14);u+=(Math.max(d,0)-u)/k;dn+=(Math.max(-d,0)-dn)/k;return 100-100/(1+u/dn)});
+const res=Math.max(...P.slice(-21,-1).map(x=>x.h)),av=P.slice(-21,-1).reduce((a,x)=>a+x.v,0)/20;
+const entry=val("en")||c[i],gap=1.5*P.slice(-14).reduce((a,x)=>a+x.h-x.l,0)/14,stop=val("sl")||Math.min(entry-gap,...P.slice(-10).map(x=>x.l)),top=Math.max(...P.map(x=>x.h)),target=val("tp")||(top>entry?top:entry+2*(entry-stop));
+const rr=entry>stop?(target-entry)/(entry-stop):NaN;
+const trend=c[i]>e55[i]&&c[i]>e144[i]&&e8[i]>e21[i],brk=c[i]>res,pull=P.slice(-4,-1).some((x,j)=>x.l<=e21[i-3+j]*1.01&&c[i-3+j]>e55[i-3+j])&&c[i]>P[i-1].h;
+const checks=[["Trend: above EMA 55 and 144, EMA 8 above 21",+trend],["Breakout or pullback trigger",+(brk||pull)],["Volume 1.5× the 20-day average",+(P[i].v>=1.5*av)],["RSI 55–70 and rising",+(rsi[i]>=55&&rsi[i]<=70&&rsi[i]>rsi[i-1])],["Risk-reward at least 2:1",+(rr>=2&&entry-stop>=gap*.999)]];
+const status=!trend||!(rr>=2)?"🔴 No trade":checks.every(x=>x[1])?"🟢 Buy setup ready":"🟡 Wait";
+const qty=entry>stop?Math.max(0,Math.floor(Math.min(val("cap")*val("risk")/100/(entry-stop),val("cap")/entry))):0;
+let x=i;while(x>0&&(e8[x-1]>e21[x-1])===(e8[i]>e21[i]))x--;
+const day=t=>new Date(t).toLocaleDateString("en-IN"),due=(Date.parse($("rd").value)-Date.now())/864e5;
+const miss=checks.filter(x=>!x[1]).map(x=>x[0]).join('; ');
+let h=card(status,`<p>${miss?'Not met: '+miss:'All checks are met.'}</p>${entry-stop<gap*.999?'<p>⚠️ Your stop is too close for this stock’s daily movement.</p>':''}<small>Data up to ${day(P[i].d)}. EMA 8 has been ${e8[i]>e21[i]?"above":"below"} 21 since ${day(P[x].d)}.</small>${e8[i]<e21[i]?"<p>⚠️ EMA 8 is below 21. If you hold the stock, review your exit.</p>":""}${due>=0&&due<=30?"<p>⚠️ Results are due within 30 days.</p>":""}<div class="grid">${tip("Entry",num(entry),"Price you plan to buy at.")}${tip("Stop-loss",num(stop),"Default is the 10-day low.")}${tip("Target",num(target),"Default is the highest price in the file, or 2 times risk at a new high.")}${tip("Risk-reward",num(rr),"Possible gain ÷ possible loss.")}${tip("Quantity",qty,"Limited by your risk and capital. Gaps can cause bigger losses.")}${tip("RSI",num(rsi[i]),"Momentum from 0 to 100.")}</div>`);
+h+=summary(checks,"a daily close below your stop-loss.");
+const f=a=>a.slice(-90);
+const L=[['EMA 21',f(e21),'#e6c229'],['EMA 55',f(e55),'#4c9be8']];if($('more').checked)L.push(['EMA 8',f(e8),'#fff'],['EMA 144',f(e144),'#c08cff']);
+return candles('Daily price, volume and RSI',f(P),L,status.includes('No trade')?[]:[['Entry',entry,'#ddd'],['Stop',stop,'#d93a30'],['Target',target,'#35c46a']])+h}
+function draw(){$('ti').hidden=view!=='t';document.querySelectorAll('.lv').forEach(e=>e.hidden=view!=='l');$("fund").hidden=view==="t";
+for(const b of $("tabs").children)b.setAttribute("aria-pressed",b.dataset.v===view);
+$("out").innerHTML=view==="t"?trade():fund()}
+$("tabs").onclick=e=>{if(e.target.dataset.v){view=e.target.dataset.v;$("msg").textContent="";draw()}};
+$("xl").onchange=async e=>{const f=e.target.files[0];if(!f)return;D=null;P=null;$('csv').value='';$("msg").textContent="";
+for(const i of["pp","ph","hold"])$(i).value="";
+try{load(XLSX.utils.sheet_to_json(XLSX.read(await f.arrayBuffer()).Sheets["Data Sheet"],{header:1,defval:""}));const s=D.sales.slice(-6);$('g').value=Math.round(Math.max(0,Math.min(20,((s[s.length-1]/s[0])**(1/(s.length-1))-1)*100)))||0}catch{D=null;$("msg").textContent="Could not read this file. Use a Screener company Excel export."}draw()};
+$("csv").onchange=async e=>{const f=e.target.files[0];if(!f)return;P=null;$("msg").textContent="";
+for(const i of["en","sl","tp","rd"])$(i).value="";
+try{prices(await f.text())}catch{P=null;$("msg").textContent="Could not read this file. It needs date, open, high, low, close and volume, for 150 days or more."}draw()};
+for(const i of["fund","trade"])$(i).addEventListener("input",e=>{if(e.target.type!=="file")draw()});
+draw();
 </script></body></html>
